@@ -2,6 +2,10 @@
 
 Sign playback tokens for an opendrm license server.
 
+```sh
+pip install opendrm
+```
+
 ```python
 from opendrm import playback_token
 
