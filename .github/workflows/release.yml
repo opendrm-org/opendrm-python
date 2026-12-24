@@ -1,0 +1,55 @@
+# Publishes to PyPI when a GitHub release is published, using PyPI trusted
+# publishing (OIDC). No API token is stored in this repository.
+#
+# One-time setup on pypi.org (by a maintainer): add a pending publisher for
+# project "opendrm" with owner "opendrm-org", repository "opendrm-python",
+# workflow "release.yml" and environment "pypi".
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install build twine pytest
+      - run: pytest -q
+      - name: Release tag must match the package version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          code=$(python -c "import sys; sys.path.insert(0, 'src'); import opendrm; print(opendrm.__version__)")
+          echo "tag=$TAG pyproject=$version __version__=$code"
+          test "$TAG" = "v$version"
+          test "$code" = "$version"
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/opendrm
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
